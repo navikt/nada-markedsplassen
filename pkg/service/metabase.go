@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -476,6 +478,29 @@ type MetabaseCollection struct {
 type CreateCollectionRequest struct {
 	Name        string
 	Description string
+}
+
+func MetabaseRestrictedCollectionDescription(frontendURL string, ds *Dataset, dp *DataproductWithDataset) string {
+	if !strings.HasPrefix(frontendURL, "http://") && !strings.HasPrefix(frontendURL, "https://") {
+		frontendURL = "https://" + frontendURL
+	}
+	frontendURL = strings.TrimRight(frontendURL, "/")
+
+	datasetURL := fmt.Sprintf(
+		"%s/dataproduct/%s/%s/%s",
+		frontendURL,
+		dp.ID.String(),
+		url.PathEscape(dp.Name),
+		ds.ID.String(),
+	)
+
+	return fmt.Sprintf(
+		"Dette er en tilgangsstyrt samling for BigQuery-tabellen %s.%s.%s. Se datasettet i datamarkedsplassen: %s",
+		ds.Datasource.ProjectID,
+		ds.Datasource.Dataset,
+		ds.Datasource.Table,
+		datasetURL,
+	)
 }
 
 type PermissionGraphGroups struct {

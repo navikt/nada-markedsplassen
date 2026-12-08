@@ -485,6 +485,7 @@ func main() {
 	go syncers.New(
 		RunIntervalOneHour,
 		metabase_collections.New(
+			cfg.Server.Hostname,
 			apiClients.MetaBaseAPI,
 			stores.RestrictedMetaBaseStorage,
 			stores.DataProductsStorage,

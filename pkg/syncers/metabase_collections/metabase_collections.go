@@ -13,6 +13,7 @@ import (
 var _ syncers.Runner = &Runner{}
 
 type Runner struct {
+	frontendURL        string
 	api                service.MetabaseAPI
 	storage            service.RestrictedMetabaseStorage
 	dataproductStorage service.DataProductsStorage
@@ -166,16 +167,13 @@ func (r *Runner) updateCollectionMetadata(ctx context.Context, meta *service.Res
 		return errs.E(op, fmt.Errorf("getting dataset: %w", err))
 	}
 
-	expectedName := fmt.Sprintf("%s %s", ds.Name, service.MetabaseRestrictedCollectionTag)
+	dp, err := r.dataproductStorage.GetDataproduct(ctx, ds.DataproductID)
+	if err != nil {
+		return errs.E(op, fmt.Errorf("getting dataproduct: %w", err))
+	}
 
-	expectedDescription := fmt.Sprintf(
-		"Dette er en tilgangsstyrt samling for BigQuery tabellen: %s.%s.%s. I markedsplassen er dette datasettet %s, i dataprodutet %s",
-		ds.Datasource.ProjectID,
-		ds.Datasource.Dataset,
-		ds.Datasource.Table,
-		ds.ID,
-		ds.DataproductID,
-	)
+	expectedName := fmt.Sprintf("%s %s", ds.Name, service.MetabaseRestrictedCollectionTag)
+	expectedDescription := service.MetabaseRestrictedCollectionDescription(r.frontendURL, ds, dp)
 
 	if collection.Name == expectedName && collection.Description == expectedDescription {
 		return nil
@@ -194,8 +192,9 @@ func (r *Runner) updateCollectionMetadata(ctx context.Context, meta *service.Res
 	return nil
 }
 
-func New(api service.MetabaseAPI, storage service.RestrictedMetabaseStorage, productsStorage service.DataProductsStorage) *Runner {
+func New(frontendURL string, api service.MetabaseAPI, storage service.RestrictedMetabaseStorage, productsStorage service.DataProductsStorage) *Runner {
 	return &Runner{
+		frontendURL:        frontendURL,
 		api:                api,
 		storage:            storage,
 		dataproductStorage: productsStorage,
