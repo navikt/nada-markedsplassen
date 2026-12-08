@@ -45,6 +45,7 @@ import (
 const (
 	metabaseAdminGroupID          = 2
 	metabaseDashboardCollectionID = 2
+	testFrontendURL               = "https://marketplace.example.com"
 )
 
 // nolint: tparallel,maintidx
@@ -121,6 +122,7 @@ func TestMetabaseOpenDataset(t *testing.T) {
 	mbqueue := river2.NewMetabaseQueue(repo, riverConfig)
 
 	mbService := core.NewMetabaseService(
+		testFrontendURL,
 		integration.MetabaseProject,
 		integration.Location,
 		integration.Keyring,
@@ -616,6 +618,7 @@ func TestMetabaseOpenRestrictedDataset(t *testing.T) {
 	mbqueue := river2.NewMetabaseQueue(repo, riverConfig)
 
 	mbService := core.NewMetabaseService(
+		testFrontendURL,
 		integration.MetabaseProject,
 		integration.Location,
 		integration.Keyring,
@@ -909,6 +912,7 @@ func TestMetabaseRestrictedDataset(t *testing.T) {
 	mbqueue := river2.NewMetabaseQueue(repo, riverConfig)
 
 	mbService := core.NewMetabaseService(
+		testFrontendURL,
 		integration.MetabaseProject,
 		integration.Location,
 		integration.Keyring,
@@ -1105,7 +1109,7 @@ func TestMetabaseRestrictedDataset(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = metabase_collections.New(mbapi, stores.RestrictedMetaBaseStorage, stores.DataProductsStorage).RunOnce(ctx, log)
+		err = metabase_collections.New(testFrontendURL, mbapi, stores.RestrictedMetaBaseStorage, stores.DataProductsStorage).RunOnce(ctx, log)
 		require.NoError(t, err)
 
 		collections, err := mbapi.GetCollections(ctx)

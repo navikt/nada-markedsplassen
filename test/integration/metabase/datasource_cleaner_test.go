@@ -114,6 +114,7 @@ func TestBigQueryDatasourceCleaner(t *testing.T) {
 	mbqueue := river2.NewMetabaseQueue(repo, riverConfig)
 
 	mbService := core.NewMetabaseService(
+		testFrontendURL,
 		integration.MetabaseProject,
 		integration.Location,
 		integration.Keyring,

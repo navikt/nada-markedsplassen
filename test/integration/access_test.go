@@ -151,7 +151,9 @@ func TestAccess(t *testing.T) {
 	riverConfig.PeriodicJobs = []*river.PeriodicJob{}
 	mbqueue := river2.NewMetabaseQueue(repo, riverConfig)
 
+	const testFrontendURL = "https://marketplace.example.com"
 	mbService := core.NewMetabaseService(
+		testFrontendURL,
 		Project,
 		Location,
 		Keyring,

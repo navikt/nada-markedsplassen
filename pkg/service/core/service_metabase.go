@@ -62,6 +62,7 @@ func parseMetabaseResourceID(link, host, resourcePath string, invalidLinkCode er
 }
 
 type metabaseService struct {
+	frontendURL         string
 	gcpProject          string
 	location            string
 	keyring             string
@@ -663,14 +664,12 @@ func (s *metabaseService) CreateRestrictedCollection(ctx context.Context, datase
 			return errs.E(op, err)
 		}
 
-		expectedDescription := fmt.Sprintf(
-			"Dette er en tilgangsstyrt samling for BigQuery tabellen: %s.%s.%s. I markedsplassen er dette datasettet %s, i dataprodutet %s",
-			ds.Datasource.ProjectID,
-			ds.Datasource.Dataset,
-			ds.Datasource.Table,
-			ds.ID,
-			ds.DataproductID,
-		)
+		dp, err := s.dataproductStorage.GetDataproduct(ctx, ds.DataproductID)
+		if err != nil {
+			return errs.E(op, fmt.Errorf("getting dataproduct: %w", err))
+		}
+
+		expectedDescription := service.MetabaseRestrictedCollectionDescription(s.frontendURL, ds, dp)
 
 		req := &service.CreateCollectionRequest{
 			Name:        name,
@@ -1463,6 +1462,7 @@ func memberExists(groupMembers []service.MetabasePermissionGroupMember, subject 
 }
 
 func NewMetabaseService(
+	frontendURL string,
 	gcpProject string,
 	location string,
 	keyring string,
@@ -1485,6 +1485,7 @@ func NewMetabaseService(
 	log zerolog.Logger,
 ) *metabaseService {
 	return &metabaseService{
+		frontendURL:               frontendURL,
 		gcpProject:                gcpProject,
 		location:                  location,
 		keyring:                   keyring,

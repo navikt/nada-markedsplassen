@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
+const testFrontendURL = "https://marketplace.example.com"
+
 type MockMetabaseAPI struct {
 	mock.Mock
 	service.MetabaseAPI
@@ -53,6 +55,11 @@ func (m *MockMetabaseDataproductStorage) GetDataset(ctx context.Context, dataset
 	return args.Get(0).(*service.Dataset), args.Error(1)
 }
 
+func (m *MockMetabaseDataproductStorage) GetDataproduct(ctx context.Context, dataproductID uuid.UUID) (*service.DataproductWithDataset, error) {
+	args := m.Called(ctx, dataproductID)
+	return args.Get(0).(*service.DataproductWithDataset), args.Error(1)
+}
+
 func setupMockAPI() *MockMetabaseAPI {
 	return new(MockMetabaseAPI)
 }
@@ -71,6 +78,26 @@ func intPtr(i int) *int {
 
 func timePtr(t time.Time) *time.Time {
 	return &t
+}
+
+func setupDatasetAndDataproduct(storage *MockMetabaseDataproductStorage, ctx context.Context, datasetID uuid.UUID) {
+	dataproductID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	storage.On("GetDataset", ctx, datasetID).Return(&service.Dataset{
+		ID:            datasetID,
+		DataproductID: dataproductID,
+		Name:          "Dataset 1",
+		Datasource: &service.BigQuery{
+			ProjectID: "project1",
+			Dataset:   "dataset1",
+			Table:     "table1",
+		},
+	}, nil)
+	storage.On("GetDataproduct", ctx, dataproductID).Return(&service.DataproductWithDataset{
+		Dataproduct: service.Dataproduct{
+			ID:   dataproductID,
+			Name: "Product & data/å",
+		},
+	}, nil)
 }
 
 func TestSyncer_MissingCollections(t *testing.T) {
@@ -142,7 +169,7 @@ func TestSyncer_MissingCollections(t *testing.T) {
 			api := setupMockAPI()
 			storage := setupMockStorage()
 			dataproductStorage := setupMockDataproductStorage()
-			syncer := metabase_collections.New(api, storage, dataproductStorage)
+			syncer := metabase_collections.New(testFrontendURL, api, storage, dataproductStorage)
 
 			tc.setupAPI(api)
 			tc.setupStorage(storage)
@@ -169,34 +196,49 @@ func TestSyncer_AddRestrictedTagToCollections(t *testing.T) {
 		setupStorage            func(storage *MockMetabaseStorage)
 		setupDataproductStorage func(storage *MockMetabaseDataproductStorage)
 		expectErr               error
+		expectNoUpdate          bool
 	}{
 		{
-			name: "updates collection name",
+			name: "updates collection description with a dataproduct link",
 			setupAPI: func(api *MockMetabaseAPI) {
 				api.On("GetCollections", ctx).Return([]*service.MetabaseCollection{
 					{ID: 1, Name: "collection1"},
 				}, nil)
 				api.On("UpdateCollection", ctx, &service.MetabaseCollection{
-					ID:   1,
-					Name: "collection1 🔐",
+					ID:          1,
+					Name:        "Dataset 1 🔐",
+					Description: "Dette er en tilgangsstyrt samling for BigQuery-tabellen project1.dataset1.table1. Se datasettet i datamarkedsplassen: " + testFrontendURL + "/dataproduct/00000000-0000-0000-0000-000000000002/Product%20&%20data%2F%C3%A5/00000000-0000-0000-0000-000000000001",
 				}).Return(nil)
 			},
 			setupStorage: func(storage *MockMetabaseStorage) {
 				storage.On("GetAllMetadata", ctx).Return([]*service.RestrictedMetabaseMetadata{
-					{CollectionID: intPtr(1), DatasetID: uuid.MustParse("00000000-0000-0000-0000-000000000001")},
+					{CollectionID: intPtr(1), DatasetID: uuid.MustParse("00000000-0000-0000-0000-000000000001"), SyncCompleted: timePtr(time.Now())},
 				}, nil)
 			},
 			setupDataproductStorage: func(storage *MockMetabaseDataproductStorage) {
-				storage.On("GetDataset", ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001")).Return(&service.Dataset{
-					ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
-					Name: "Dataset 1",
-					Datasource: &service.BigQuery{
-						ProjectID: "project1",
-						Dataset:   "dataset1",
-						Table:     "table1",
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+			},
+		},
+		{
+			name: "does not update collection when description is unchanged",
+			setupAPI: func(api *MockMetabaseAPI) {
+				api.On("GetCollections", ctx).Return([]*service.MetabaseCollection{
+					{
+						ID:          1,
+						Name:        "Dataset 1 🔐",
+						Description: "Dette er en tilgangsstyrt samling for BigQuery-tabellen project1.dataset1.table1. Se datasettet i datamarkedsplassen: " + testFrontendURL + "/dataproduct/00000000-0000-0000-0000-000000000002/Product%20&%20data%2F%C3%A5/00000000-0000-0000-0000-000000000001",
 					},
 				}, nil)
 			},
+			setupStorage: func(storage *MockMetabaseStorage) {
+				storage.On("GetAllMetadata", ctx).Return([]*service.RestrictedMetabaseMetadata{
+					{CollectionID: intPtr(1), DatasetID: uuid.MustParse("00000000-0000-0000-0000-000000000001"), SyncCompleted: timePtr(time.Now())},
+				}, nil)
+			},
+			setupDataproductStorage: func(storage *MockMetabaseDataproductStorage) {
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
+			},
+			expectNoUpdate: true,
 		},
 		{
 			name: "handles update error",
@@ -207,7 +249,7 @@ func TestSyncer_AddRestrictedTagToCollections(t *testing.T) {
 				api.On("UpdateCollection", ctx, &service.MetabaseCollection{
 					ID:          1,
 					Name:        "Dataset 1 🔐",
-					Description: "Dette er en tilgangsstyrt samling for BigQuery tabellen: project1.dataset1.table1. I markedsplassen er dette datasettet 00000000-0000-0000-0000-000000000001, i dataprodutet 00000000-0000-0000-0000-000000000000",
+					Description: "Dette er en tilgangsstyrt samling for BigQuery-tabellen project1.dataset1.table1. Se datasettet i datamarkedsplassen: " + testFrontendURL + "/dataproduct/00000000-0000-0000-0000-000000000002/Product%20&%20data%2F%C3%A5/00000000-0000-0000-0000-000000000001",
 				}).Return(errors.New("update error"))
 			},
 			setupStorage: func(storage *MockMetabaseStorage) {
@@ -216,15 +258,7 @@ func TestSyncer_AddRestrictedTagToCollections(t *testing.T) {
 				}, nil)
 			},
 			setupDataproductStorage: func(storage *MockMetabaseDataproductStorage) {
-				storage.On("GetDataset", ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001")).Return(&service.Dataset{
-					ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
-					Name: "Dataset 1",
-					Datasource: &service.BigQuery{
-						ProjectID: "project1",
-						Dataset:   "dataset1",
-						Table:     "table1",
-					},
-				}, nil)
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
 			},
 			expectErr: fmt.Errorf("updating collection metadata 1: update error"),
 		},
@@ -235,7 +269,7 @@ func TestSyncer_AddRestrictedTagToCollections(t *testing.T) {
 			api := setupMockAPI()
 			storage := setupMockStorage()
 			dataproductStorage := setupMockDataproductStorage()
-			syncer := metabase_collections.New(api, storage, dataproductStorage)
+			syncer := metabase_collections.New(testFrontendURL+"/", api, storage, dataproductStorage)
 
 			tc.setupAPI(api)
 			tc.setupStorage(storage)
@@ -248,6 +282,12 @@ func TestSyncer_AddRestrictedTagToCollections(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 			}
+			if tc.expectNoUpdate {
+				api.AssertNotCalled(t, "UpdateCollection", ctx, mock.Anything)
+			}
+			api.AssertExpectations(t)
+			storage.AssertExpectations(t)
+			dataproductStorage.AssertExpectations(t)
 		})
 	}
 }
@@ -278,15 +318,7 @@ func TestSyncer_Run(t *testing.T) {
 				}, nil)
 			},
 			dataproductStorage: func(storage *MockMetabaseDataproductStorage) {
-				storage.On("GetDataset", ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001")).Return(&service.Dataset{
-					ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
-					Name: "Dataset 1",
-					Datasource: &service.BigQuery{
-						ProjectID: "project1",
-						Dataset:   "dataset1",
-						Table:     "table1",
-					},
-				}, nil)
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
 			},
 			expectErr: false,
 		},
@@ -304,15 +336,7 @@ func TestSyncer_Run(t *testing.T) {
 				}, nil)
 			},
 			dataproductStorage: func(storage *MockMetabaseDataproductStorage) {
-				storage.On("GetDataset", ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001")).Return(&service.Dataset{
-					ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
-					Name: "Dataset 1",
-					Datasource: &service.BigQuery{
-						ProjectID: "project1",
-						Dataset:   "dataset1",
-						Table:     "table1",
-					},
-				}, nil)
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
 			},
 			expectErr: true,
 			expect:    "updating metadata for collection: updating collection metadata 1: update error",
@@ -328,15 +352,7 @@ func TestSyncer_Run(t *testing.T) {
 				}, nil)
 			},
 			dataproductStorage: func(storage *MockMetabaseDataproductStorage) {
-				storage.On("GetDataset", ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001")).Return(&service.Dataset{
-					ID:   uuid.MustParse("00000000-0000-0000-0000-000000000001"),
-					Name: "Dataset 1",
-					Datasource: &service.BigQuery{
-						ProjectID: "project1",
-						Dataset:   "dataset1",
-						Table:     "table1",
-					},
-				}, nil)
+				setupDatasetAndDataproduct(storage, ctx, uuid.MustParse("00000000-0000-0000-0000-000000000001"))
 			},
 			expectErr: true,
 			expect:    "updating metadata for collection: api error",
@@ -348,7 +364,7 @@ func TestSyncer_Run(t *testing.T) {
 			api := setupMockAPI()
 			storage := setupMockStorage()
 			dataproductStorage := setupMockDataproductStorage()
-			syncer := metabase_collections.New(api, storage, dataproductStorage)
+			syncer := metabase_collections.New(testFrontendURL, api, storage, dataproductStorage)
 
 			tc.setupAPI(api)
 			tc.setupStorage(storage)

@@ -49,6 +49,7 @@ func NewServices(
 	}
 
 	metabaseService := NewMetabaseService(
+		cfg.LoginPage,
 		cfg.Metabase.GCPProject,
 		cfg.Metabase.KMS.Location,
 		cfg.Metabase.KMS.Keyring,
