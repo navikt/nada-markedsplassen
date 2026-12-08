@@ -7,6 +7,7 @@ LDFLAGS := -X github.com/navikt/nada-backend/backend/version.Revision=$(shell gi
 METABASE_VERSION := $(shell cat .metabase_version)
 MOCKS_VERSION := v0.0.5
 DVH_VERSION := v0.0.5
+TEST_QUOTA_PROJECT ?= nada-metabase-tests
 
 TARGET_ARCH := amd64
 TARGET_OS   := linux
@@ -133,12 +134,14 @@ tidy:
 test: | pull-all $(GOTEST)
 	METABASE_VERSION=$(METABASE_VERSION) CGO_ENABLED=1 CXX=clang++ CC=clang \
 		CGO_CXXFLAGS=-Wno-everything CGO_LDFLAGS=-Wno-everything \
+		GOOGLE_CLOUD_QUOTA_PROJECT="$(TEST_QUOTA_PROJECT)" \
 			GOPROXY=$(GOPROXY) GONOSUMDB=$(GONOSUMDB) $(GOTEST) -timeout 30m -v ./...
 .PHONY: test
 
 cover: | pull-all $(GOTEST)
 	METABASE_VERSION=$(METABASE_VERSION) CGO_ENABLED=1 CXX=clang++ CC=clang \
 		CGO_CXXFLAGS=-Wno-everything CGO_LDFLAGS=-Wno-everything \
+		GOOGLE_CLOUD_QUOTA_PROJECT="$(TEST_QUOTA_PROJECT)" \
 			GOPROXY=$(GOPROXY) GONOSUMDB=$(GONOSUMDB) $(GOTEST) -cover -coverprofile=coverage.txt -timeout 30m -v ./...
 .PHONY: cover
 
