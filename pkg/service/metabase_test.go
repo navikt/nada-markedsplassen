@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	testFrontendHost    = "marketplace.example.com"
-	testFrontendURL     = "https://" + testFrontendHost
-	testFrontendHTTPURL = "http://" + testFrontendHost
+	testFrontendHost     = "marketplace.example.com"
+	testFrontendURL      = "https://" + testFrontendHost
+	testFrontendHTTPURL  = "http://" + testFrontendHost
+	testLocalFrontendURL = "http://localhost:3000"
 )
 
 func TestMetabaseRestrictedCollectionDescription(t *testing.T) {
@@ -44,6 +45,11 @@ func TestMetabaseRestrictedCollectionDescription(t *testing.T) {
 			name:        "preserves explicit http scheme and trims trailing slash",
 			frontendURL: testFrontendHTTPURL + "/",
 			wantURL:     testFrontendHTTPURL,
+		},
+		{
+			name:        "preserves local http scheme and port and trims trailing slash",
+			frontendURL: testLocalFrontendURL + "/",
+			wantURL:     testLocalFrontendURL,
 		},
 		{
 			name:        "preserves explicit https scheme and trims trailing slash",
