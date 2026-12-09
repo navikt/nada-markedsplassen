@@ -523,7 +523,7 @@ func main() {
 		cfg.BigQuery.CentralGCPProject,
 		promErrs,
 		stores.AccessStorage,
-		services.MetaBaseService,
+		services.AccessService,
 		stores.DataProductsStorage,
 		stores.BigQueryStorage,
 		apiClients.BigQueryAPI,
