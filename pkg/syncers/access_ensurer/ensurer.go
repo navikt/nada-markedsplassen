@@ -13,9 +13,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
+type accessRevoker interface {
+	RevokeBigQueryAccessToDataset(context.Context, *service.Access, string) error
+	RevokeMetabaseRestrictedAccessToDataset(context.Context, *service.Access) error
+}
+
 type Ensurer struct {
 	accessStorage       service.AccessStorage
-	metabaseService     service.MetabaseService
+	accessService       accessRevoker
 	dataProductsStorage service.DataProductsStorage
 	bigQueryStorage     service.BigQueryStorage
 	bigQueryAPI         service.BigQueryAPI
@@ -33,7 +38,7 @@ func NewEnsurer(
 	centralDataProject string,
 	errs *prometheus.CounterVec,
 	accessStorage service.AccessStorage,
-	metabaseService service.MetabaseService,
+	accessService accessRevoker,
 	dataProductsStorage service.DataProductsStorage,
 	bigQueryStorage service.BigQueryStorage,
 	bigQueryAPI service.BigQueryAPI,
@@ -43,7 +48,7 @@ func NewEnsurer(
 ) *Ensurer {
 	return &Ensurer{
 		accessStorage:       accessStorage,
-		metabaseService:     metabaseService,
+		accessService:       accessService,
 		dataProductsStorage: dataProductsStorage,
 		bigQueryStorage:     bigQueryStorage,
 		bigQueryAPI:         bigQueryAPI,
@@ -74,42 +79,33 @@ func (e *Ensurer) Run(ctx context.Context, frequency time.Duration) {
 func (e *Ensurer) run(ctx context.Context) {
 	entries, err := e.accessStorage.GetUnrevokedExpiredAccess(ctx)
 	if err != nil {
-		e.log.Error().Err(err).Msg("getting unrevoked expired access entries from database")
+		e.log.Error().Str("classification", "expired_access_lookup_failed").Msg("getting unrevoked expired access entries from database failed")
+		e.errs.WithLabelValues("GetUnrevokedExpiredAccess").Inc()
+		return
 	}
 
 	for _, entry := range entries {
-		ds, err := e.bigQueryStorage.GetBigqueryDatasource(ctx, entry.DatasetID, false)
-		if err != nil {
-			e.log.Error().Err(err).Msg("getting dataproduct datasource for expired access entry")
-			e.errs.WithLabelValues("GetBigqueryDatasource").Inc()
-
-			continue
-		}
-		if err := e.bigQueryAPI.Revoke(ctx, ds.ProjectID, ds.Dataset, ds.Table, entry.Subject); err != nil {
-			e.log.Error().Err(err).Msgf("revoking IAM access for %v on %v.%v.%v", entry.Subject, ds.ProjectID, ds.Dataset, ds.Table)
-			e.errs.WithLabelValues("Revoke").Inc()
-
+		if entry == nil {
+			e.log.Error().Str("classification", "invalid_access_entry").Msg("expired access entry is nil")
+			e.errs.WithLabelValues("InvalidAccessEntry").Inc()
 			continue
 		}
 
-		subjectParts := strings.Split(entry.Subject, ":")
-		if len(subjectParts) != 2 {
-			e.log.Error().Msgf("invalid subject format for %v, should be type:email", entry.Subject)
-			e.errs.WithLabelValues("InvalidSubjectFormat").Inc()
+		var revokeErr error
+		switch entry.Platform {
+		case service.AccessPlatformBigQuery, "":
+			revokeErr = e.accessService.RevokeBigQueryAccessToDataset(ctx, entry, e.centralDataProject)
+		case service.AccessPlatformMetabase:
+			revokeErr = e.accessService.RevokeMetabaseRestrictedAccessToDataset(ctx, entry)
+		default:
+			e.log.Error().Str("accessID", entry.ID.String()).Str("datasetID", entry.DatasetID.String()).Str("platform", entry.Platform).Str("classification", "unknown_access_platform").Msg("expired access entry has an unknown platform")
+			e.errs.WithLabelValues("UnknownAccessPlatform").Inc()
 			continue
 		}
 
-		if err := e.metabaseService.RevokeMetabaseAccessRestricted(ctx, entry.DatasetID, subjectParts[1], subjectParts[0]); err != nil {
-			e.log.Error().Err(err).Msgf("revoking access to Metabase for access ID %v", entry.ID)
-			e.errs.WithLabelValues("RevokeAccessToMetabase").Inc()
-
-			continue
-		}
-
-		if err := e.accessStorage.RevokeAccessToDataset(ctx, entry.ID); err != nil {
-			e.log.Error().Err(err).Msgf("setting access entry with ID %v to revoked in database", entry.ID)
-			e.errs.WithLabelValues("RevokeAccessToDataproduct").Inc()
-
+		if revokeErr != nil {
+			e.log.Error().Str("accessID", entry.ID.String()).Str("datasetID", entry.DatasetID.String()).Str("platform", entry.Platform).Str("classification", "access_revocation_failed").Msg("revoking expired access failed")
+			e.errs.WithLabelValues("RevokeAccessToDataset").Inc()
 			continue
 		}
 	}

@@ -567,12 +567,35 @@ func (s *accessService) RevokeMetabaseRestrictedAccessToDataset(ctx context.Cont
 	const op errs.Op = "accessService.RevokeMetabaseRestrictedAccessToDataset"
 
 	subjectParts := strings.Split(access.Subject, ":")
+	if len(subjectParts) != 2 || subjectParts[0] == "" || subjectParts[1] == "" {
+		return errs.E(errs.InvalidRequest, service.CodeUnexpectedSubjectFormat, op, fmt.Errorf("subject is not in the correct format"))
+	}
 	subjectType := subjectParts[0]
 	subject := subjectParts[1]
 
-	err := s.metabaseService.RevokeMetabaseAccessRestricted(ctx, access.DatasetID, subject, subjectType)
+	activeAccesses, err := s.accessStorage.ListActiveAccessToDataset(ctx, access.DatasetID)
 	if err != nil {
 		return errs.E(op, err)
+	}
+
+	otherActiveAccess := false
+	for _, active := range activeAccesses {
+		if active == nil {
+			return errs.E(errs.Internal, op, fmt.Errorf("active access entry is nil"))
+		}
+		activeSubjectParts := strings.Split(active.Subject, ":")
+		if len(activeSubjectParts) != 2 || activeSubjectParts[0] == "" || activeSubjectParts[1] == "" {
+			return errs.E(errs.Internal, service.CodeUnexpectedSubjectFormat, op, fmt.Errorf("active access subject is not in the correct format"))
+		}
+		if active.ID != access.ID && active.Subject == access.Subject && active.Platform == service.AccessPlatformMetabase {
+			otherActiveAccess = true
+		}
+	}
+
+	if !otherActiveAccess {
+		if err := s.metabaseService.RevokeMetabaseAccessRestricted(ctx, access.DatasetID, subject, subjectType); err != nil {
+			return errs.E(op, err)
+		}
 	}
 
 	if err := s.accessStorage.RevokeAccessToDataset(ctx, access.ID); err != nil {
