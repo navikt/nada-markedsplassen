@@ -1,21 +1,16 @@
 /** @type {import('next').NextConfig} */
 
-// for react-md-editor. see https://github.com/uiwjs/react-md-editor#support-nextjs
-const removeImports = require('next-remove-imports')()
-
-const withBundleAnalyzer = require('@next/bundle-analyzer')({
-  enabled: process.env.ANALYZE === 'true',
-})
-
-module.exports = withBundleAnalyzer(
-  removeImports({
-    reactStrictMode: true,
-  })
-)
-
 const nextConfig = {
   turbopack: {
   },
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
 }
 
-module.exports = nextConfig
+module.exports = process.env.ANALYZE === 'true'
+  ? require('@next/bundle-analyzer')({ enabled: true })(nextConfig)
+  : nextConfig
+
+  
