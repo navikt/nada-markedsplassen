@@ -1,6 +1,6 @@
 module github.com/navikt/nada-backend
 
-go 1.27.3
+go 1.27
 
 require (
 	cloud.google.com/go/artifactregistry v1.28.1
