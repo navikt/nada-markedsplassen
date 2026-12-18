@@ -47,6 +47,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # ratchet:actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: golangci-lint
         if: ${{ inputs.notest != 'true' }}
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # ratchet:golangci/golangci-lint-action@v9.3.0
@@ -70,6 +71,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # ratchet:actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: staticcheck
         if: ${{ inputs.notest != 'true' }}
         uses: dominikh/staticcheck-action@9716614d4101e79b4340dd97b10e54d68234e431 # ratchet:dominikh/staticcheck-action@v1
@@ -147,6 +149,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # ratchet:actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
+          check-latest: true
       - id: store-metabase-test-credentials
         if: ${{ inputs.notest != 'true' }}
         run: |
@@ -169,6 +172,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # ratchet:actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: make release
         env:
           RIVER_PRO_SECRET: ${{ secrets.RIVER_PRO_SECRET }}
